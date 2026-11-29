@@ -4,12 +4,15 @@ using Enet;
 using MeowSpades.Components;
 using MeowSpades.Models;
 using MeowSpades.Network;
+using MeowSpades.Protocol.Handling;
 using Serilog;
 
 namespace MeowSpades.Systems;
 
 public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSystem<World, ServerContext>(world)
 {
+    private readonly PacketRegistry<InboundPacketContext> _packets = ClientPacketHandlers.CreateRegistry();
+
     public override void BeforeUpdate(in ServerContext context)
     {
         if (host.Service(5, out var @event) > 0)
@@ -25,6 +28,7 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
                     break;
 
                 case EnetEventType.Receive:
+                    OnClientReceived(@event, context);
                     break;
             }
         }
@@ -58,7 +62,7 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
         context.TryAllocate(@event.Peer, entity, (byte)id);
 
 
-        Log.Information("New client created with {id}", id);
+        Log.Information("New client created with id {id}", id);
     }
 
     private void OnClientDisconnect(EnetEvent @event, ServerContext context)
@@ -67,6 +71,45 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
         context.TryRelease(peer, out var id, out var entity);
         world.Destroy(entity);
 
-        Log.Information("Client {address} disconnected with {id}", peer.Address, id);
+        Log.Information("Client {address} disconnected with id {id}", peer.Address, id);
+    }
+
+    private void OnClientReceived(EnetEvent @event, ServerContext context)
+    {
+        ReadOnlySpan<byte> data = @event.Packet.AsSpan();
+        if (data.IsEmpty)
+        {
+            Log.Warning("Ignoring empty packet from {ConnectId}", @event.Peer.ConnectId);
+            return;
+        }
+
+        if (!context.TryGetByPeer(@event.Peer, out var playerId, out var slot))
+        {
+            Log.Warning("Ignoring packet from an untracked peer {ConnectId}", @event.Peer.ConnectId);
+            return;
+        }
+
+        var packetContext = new InboundPacketContext(context, world, playerId, slot);
+
+        try
+        {
+            var result = _packets.Dispatch(data, in packetContext);
+            if (result != PacketDispatchResult.Handled)
+            {
+                Log.Debug(
+                    "Ignored packet {PacketId} from player {PlayerId} with result {DispatchResult}",
+                    data[0],
+                    playerId,
+                    result);
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidDataException or EndOfStreamException)
+        {
+            Log.Warning(
+                exception,
+                "Rejected malformed packet {PacketId} from player {PlayerId}",
+                data[0],
+                playerId);
+        }
     }
 }

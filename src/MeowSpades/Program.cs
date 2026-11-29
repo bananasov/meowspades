@@ -63,6 +63,7 @@ try
 }
 finally
 {
+    Log.Information("Exiting server");
     _systems.Dispose();
 }
 
