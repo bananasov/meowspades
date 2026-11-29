@@ -25,78 +25,113 @@ public static class VxlReader
 
         for (int column = 0; column < VoxelMap.ColumnCount; column++)
         {
-            while (true)
+            bool isFinal;
+            do
             {
-                if (reader.Remaining < SpanHeaderSize)
-                {
-                    throw InvalidData(column, "truncated span header");
-                }
-
-                int spanLength = reader.ReadByte();
-                int topStart = reader.ReadByte();
-                int topEnd = reader.ReadByte();
-                _ = reader.ReadByte(); // air_start is consumed by the preceding span.
-
-                if (topEnd >= VoxelMap.SizeZ || topStart > topEnd + 1)
-                {
-                    throw InvalidData(column, "invalid top range");
-                }
-
-                int topCount = topEnd - topStart + 1;
-                if (spanLength == 0)
-                {
-                    int topBytes = topCount * ColorRecordSize;
-                    if (reader.Remaining < topBytes)
-                    {
-                        throw InvalidData(column, "truncated final span colors");
-                    }
-
-                    ReadOnlySpan<byte> finalTopColors = reader.ReadBytes(topBytes);
-                    solidColumns[column] |= CreateMask(topStart, topCount);
-                    CopyColors(colorData, column, topStart, finalTopColors, topCount);
-
-                    int finalFillStart = topStart + topCount;
-                    int fillCount = VoxelMap.SizeZ - finalFillStart;
-                    solidColumns[column] |= CreateMask(finalFillStart, fillCount);
-                    FillInteriorColors(colorData, column, finalFillStart, fillCount);
-                    break;
-                }
-
-                if (spanLength > VoxelMap.SizeZ + 1 || topCount > spanLength - 1)
-                {
-                    throw InvalidData(column, "invalid span length");
-                }
-
-                int bodyBytes = spanLength * ColorRecordSize;
-                if (reader.Remaining < bodyBytes)
-                {
-                    throw InvalidData(column, "truncated span body or following header");
-                }
-
-                int bottomCount = spanLength - 1 - topCount;
-                int nextHeaderOffset = (topCount + bottomCount) * ColorRecordSize;
-                int nextAirStart = reader.RemainingSpan[nextHeaderOffset + 3];
-                int bottomStart = nextAirStart - bottomCount;
-                int fillStart = topStart + topCount;
-
-                if (nextAirStart > VoxelMap.SizeZ || bottomStart < 0 || fillStart > bottomStart)
-                {
-                    throw InvalidData(column, "invalid bottom range");
-                }
-
-                ReadOnlySpan<byte> topColors = reader.ReadBytes(topCount * ColorRecordSize);
-                ReadOnlySpan<byte> bottomColors = reader.ReadBytes(bottomCount * ColorRecordSize);
-
-                solidColumns[column] |= CreateMask(topStart, topCount);
-                int solidFillCount = nextAirStart - fillStart;
-                solidColumns[column] |= CreateMask(fillStart, solidFillCount);
-                FillInteriorColors(colorData, column, fillStart, bottomStart - fillStart);
-                CopyColors(colorData, column, topStart, topColors, topCount);
-                CopyColors(colorData, column, bottomStart, bottomColors, bottomCount);
+                isFinal = ReadSpan(ref reader, column, solidColumns, colorData);
             }
+            while (!isFinal);
         }
 
         return map;
+    }
+
+    private static bool ReadSpan(
+        ref SpanReader reader,
+        int column,
+        Span<ulong> solidColumns,
+        Span<byte> colorData)
+    {
+        if (reader.Remaining < SpanHeaderSize)
+        {
+            throw InvalidData(column, "truncated span header");
+        }
+
+        int spanLength = reader.ReadByte();
+        int topStart = reader.ReadByte();
+        int topEnd = reader.ReadByte();
+        _ = reader.ReadByte(); // air_start is consumed by the preceding span.
+
+        if (topEnd >= VoxelMap.SizeZ || topStart > topEnd + 1)
+        {
+            throw InvalidData(column, "invalid top range");
+        }
+
+        int topCount = topEnd - topStart + 1;
+        if (spanLength == 0)
+        {
+            ReadFinalSpan(ref reader, column, solidColumns, colorData, topStart, topCount);
+            return true;
+        }
+
+        ReadNonFinalSpan(ref reader, column, solidColumns, colorData, spanLength, topStart, topCount);
+        return false;
+    }
+
+    private static void ReadFinalSpan(
+        ref SpanReader reader,
+        int column,
+        Span<ulong> solidColumns,
+        Span<byte> colorData,
+        int topStart,
+        int topCount)
+    {
+        int topBytes = topCount * ColorRecordSize;
+        if (reader.Remaining < topBytes)
+        {
+            throw InvalidData(column, "truncated final span colors");
+        }
+
+        ReadOnlySpan<byte> finalTopColors = reader.ReadBytes(topBytes);
+        solidColumns[column] |= CreateMask(topStart, topCount);
+        CopyColors(colorData, column, topStart, finalTopColors, topCount);
+
+        int finalFillStart = topStart + topCount;
+        int fillCount = VoxelMap.SizeZ - finalFillStart;
+        solidColumns[column] |= CreateMask(finalFillStart, fillCount);
+        FillInteriorColors(colorData, column, finalFillStart, fillCount);
+    }
+
+    private static void ReadNonFinalSpan(
+        ref SpanReader reader,
+        int column,
+        Span<ulong> solidColumns,
+        Span<byte> colorData,
+        int spanLength,
+        int topStart,
+        int topCount)
+    {
+        if (spanLength > VoxelMap.SizeZ + 1 || topCount > spanLength - 1)
+        {
+            throw InvalidData(column, "invalid span length");
+        }
+
+        int bodyBytes = spanLength * ColorRecordSize;
+        if (reader.Remaining < bodyBytes)
+        {
+            throw InvalidData(column, "truncated span body or following header");
+        }
+
+        int bottomCount = spanLength - 1 - topCount;
+        int nextHeaderOffset = (topCount + bottomCount) * ColorRecordSize;
+        int nextAirStart = reader.RemainingSpan[nextHeaderOffset + 3];
+        int bottomStart = nextAirStart - bottomCount;
+        int fillStart = topStart + topCount;
+
+        if (nextAirStart > VoxelMap.SizeZ || bottomStart < 0 || fillStart > bottomStart)
+        {
+            throw InvalidData(column, "invalid bottom range");
+        }
+
+        ReadOnlySpan<byte> topColors = reader.ReadBytes(topCount * ColorRecordSize);
+        ReadOnlySpan<byte> bottomColors = reader.ReadBytes(bottomCount * ColorRecordSize);
+
+        solidColumns[column] |= CreateMask(topStart, topCount);
+        int solidFillCount = nextAirStart - fillStart;
+        solidColumns[column] |= CreateMask(fillStart, solidFillCount);
+        FillInteriorColors(colorData, column, fillStart, bottomStart - fillStart);
+        CopyColors(colorData, column, topStart, topColors, topCount);
+        CopyColors(colorData, column, bottomStart, bottomColors, bottomCount);
     }
 
     private static void CopyColors(
