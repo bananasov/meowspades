@@ -18,7 +18,7 @@ public record struct JoinState
     public TeamId? DesiredTeam { get; set; }
 
     /// <summary>Gets or sets the weapon selected by the client, or <see langword="null"/> when no selection has been made.</summary>
-    public byte? DesiredWeapon { get; set; }
+    public WeaponType? DesiredWeapon { get; set; }
 
     /// <summary>Gets or sets the seconds remaining before the join attempt times out.</summary>
     public float TimeoutSeconds { get; set; }
