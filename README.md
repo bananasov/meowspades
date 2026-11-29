@@ -22,11 +22,17 @@ Build the solution:
 dotnet build meowspades.slnx
 ```
 
-Run the server:
+Run the server with a VXL map:
 
 ```sh
-dotnet run --project src/MeowSpades
+dotnet run --project src/MeowSpades -- serve --map path/to/map.vxl
 ```
+
+The `serve` command accepts:
+
+- `--config`, `-c` — configuration file path (loading is not implemented yet)
+- `--port`, `-p` — UDP port to listen on (defaults to `32887`)
+- `--map`, `-m` — VXL map path; an empty map is used when omitted
 
 ## License
 

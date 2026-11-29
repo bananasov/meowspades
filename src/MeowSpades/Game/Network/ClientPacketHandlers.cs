@@ -3,7 +3,7 @@ using MeowSpades.Protocol.Client;
 using MeowSpades.Protocol.Handling;
 using Serilog;
 
-namespace MeowSpades.Network;
+namespace MeowSpades.Game.Network;
 
 /// <summary>Builds the registry used to decode packets received from clients.</summary>
 public static class ClientPacketHandlers

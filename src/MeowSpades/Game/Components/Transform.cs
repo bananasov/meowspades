@@ -1,6 +1,6 @@
 using System.Numerics;
 
-namespace MeowSpades.Components;
+namespace MeowSpades.Game.Components;
 
 /// <summary>Describes an entity's position and orientation in 3D space.</summary>
 /// <param name="Position">The entity's position in 3D space.</param>

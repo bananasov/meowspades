@@ -1,13 +1,13 @@
 using Arch.Core;
 using Arch.System;
 using Enet;
-using MeowSpades.Components;
-using MeowSpades.Models;
-using MeowSpades.Network;
+using MeowSpades.Game.Components;
+using MeowSpades.Game.Models;
+using MeowSpades.Game.Network;
 using MeowSpades.Protocol.Handling;
 using Serilog;
 
-namespace MeowSpades.Systems;
+namespace MeowSpades.Game.Systems;
 
 public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSystem<World, ServerContext>(world)
 {
@@ -52,13 +52,15 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
             return;
         }
 
-        var entity = World.Create(new Player
-        {
-            EnetPeerId = @event.Peer.IncomingPeerId,
-            ConnectId = @event.Peer.ConnectId,
-            PlayerID = (byte)id,
-            State = PlayerState.StartingMap,
-        });
+        var entity = World.Create(
+            new Player
+            {
+                EnetPeerId = @event.Peer.IncomingPeerId,
+                ConnectId = @event.Peer.ConnectId,
+                PlayerID = (byte)id,
+                State = PlayerState.StartingMap,
+            },
+            new MapTransfer());
         context.TryAllocate(@event.Peer, entity, (byte)id);
 
 

@@ -1,6 +1,6 @@
-using MeowSpades.Network;
+using MeowSpades.Game.Network;
 
-namespace MeowSpades.Components;
+namespace MeowSpades.Game.Components;
 
 /// <summary>Identifies the player associated with an entity.</summary>
 public record struct Player

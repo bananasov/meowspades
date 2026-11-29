@@ -1,4 +1,4 @@
-namespace MeowSpades.Network;
+namespace MeowSpades.Game.Network;
 
 public enum ProtocolVersion : byte
 {

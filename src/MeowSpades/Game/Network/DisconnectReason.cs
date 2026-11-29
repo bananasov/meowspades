@@ -1,4 +1,4 @@
-namespace MeowSpades.Network;
+namespace MeowSpades.Game.Network;
 
 /// <summary>Identifies why the server disconnected a client.</summary>
 /// <remarks>Handling of values that are not listed here is not specified. The software MUST handle unknown values safely.</remarks>

@@ -1,13 +1,15 @@
 using Arch.Core;
 using Enet;
 
-namespace MeowSpades.Models;
+namespace MeowSpades.Game.Models;
 
 public sealed class ServerContext
 {
     private readonly PlayerSlot[] _slots;
     private readonly Dictionary<uint, byte> _connectIdToSlot;
-    private readonly Queue<OutboundPacket> _outboundPackets = new();
+    private readonly Dictionary<uint, OutboundQueue> _outboundQueues = [];
+    private readonly List<OutboundQueue> _outboundQueueList = [];
+
     public float DeltaTime { get; set; }
 
     public ServerContext(int maxPlayers = 32)
@@ -43,6 +45,7 @@ public sealed class ServerContext
             _connectIdToSlot.Remove(peer.ConnectId);
             entity = _slots[id].Entity;
             _slots[id] = default;
+            RemoveOutbound(peer.ConnectId);
             return true;
         }
 
@@ -70,23 +73,19 @@ public sealed class ServerContext
     public void EnqueueOutbound(uint connectId, byte[] payload, byte channelId = 0, bool reliable = true)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        _outboundPackets.Enqueue(new OutboundPacket(connectId, channelId, reliable, payload));
-    }
 
-    /// <summary>Removes the next queued packet for egress.</summary>
-    /// <param name="packet">When this method returns, contains the next queued packet if one was available.</param>
-    /// <returns><see langword="true" /> if a packet was dequeued; otherwise, <see langword="false" />.</returns>
-    internal bool TryDequeueOutbound(out OutboundPacket packet)
-    {
-        if (_outboundPackets.TryDequeue(out var queuedPacket))
+        if (!_outboundQueues.TryGetValue(connectId, out var queue))
         {
-            packet = queuedPacket;
-            return true;
+            queue = new OutboundQueue(connectId);
+            _outboundQueues.Add(connectId, queue);
+            _outboundQueueList.Add(queue);
         }
 
-        packet = default;
-        return false;
+        queue.Enqueue(new OutboundPacket(connectId, channelId, reliable, payload));
     }
+
+    /// <summary>Gets the per-peer outbound queues in creation order.</summary>
+    internal IReadOnlyList<OutboundQueue> OutboundQueues => _outboundQueueList;
 
     /// <summary>Looks up the player slot associated with an ENet connection.</summary>
     /// <param name="connectId">The unique ENet connection identifier.</param>
@@ -108,10 +107,33 @@ public sealed class ServerContext
     public bool TryGetByPeer(EnetPeer peer, out byte id, out PlayerSlot slot) =>
         TryGetByConnectId(peer.ConnectId, out id, out slot);
 
+    private void RemoveOutbound(uint connectId)
+    {
+        if (_outboundQueues.Remove(connectId, out var queue))
+        {
+            _outboundQueueList.Remove(queue);
+        }
+    }
+
     internal readonly record struct OutboundPacket(
         uint ConnectId,
         byte ChannelId,
         bool Reliable,
         byte[] Payload
     );
+
+    internal sealed class OutboundQueue(uint connectId)
+    {
+        private readonly Queue<OutboundPacket> _packets = new();
+
+        internal uint ConnectId { get; } = connectId;
+
+        internal void Enqueue(OutboundPacket packet) => _packets.Enqueue(packet);
+
+        internal bool TryPeek(out OutboundPacket packet) => _packets.TryPeek(out packet);
+
+        internal bool TryDequeue(out OutboundPacket packet) => _packets.TryDequeue(out packet);
+
+        internal void Clear() => _packets.Clear();
+    }
 }

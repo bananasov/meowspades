@@ -1,7 +1,7 @@
 using Arch.Core;
 using Enet;
 
-namespace MeowSpades.Models;
+namespace MeowSpades.Game.Models;
 
 public struct PlayerSlot
 {

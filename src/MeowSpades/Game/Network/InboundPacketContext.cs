@@ -1,7 +1,7 @@
 using Arch.Core;
-using MeowSpades.Models;
+using MeowSpades.Game.Models;
 
-namespace MeowSpades.Network;
+namespace MeowSpades.Game.Network;
 
 /// <summary>Describes the server state available to an inbound packet handler.</summary>
 /// <param name="Server">The shared server context.</param>
