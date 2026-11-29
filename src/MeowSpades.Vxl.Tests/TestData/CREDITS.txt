@@ -1,0 +1,15 @@
+VXL test fixtures
+=================
+
+Hallway.vxl
+-----------
+Name:    Hallway
+Version: 1.0
+Author:  izzy
+Source:  https://aos.party/view/864
+
+Remus.vxl
+---------
+Name:    Remus
+Version: 1.0
+Source:  https://aos.party/view/589
