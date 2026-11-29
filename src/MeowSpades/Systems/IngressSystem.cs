@@ -56,7 +56,6 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
             State = PlayerState.StartingMap,
         });
         context.TryAllocate(@event.Peer, entity, (byte)id);
-        unsafe { @event.Peer.SetData((void*)id); }
 
 
         Log.Information("New client created with {id}", id);
