@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Numerics;
 using MeowSpades.Vxl.Models;
 
@@ -7,20 +6,8 @@ namespace MeowSpades.Vxl.Tests;
 /// <summary>Shared helpers for exercising the VXL reader and writer.</summary>
 internal static class VxlTestHelpers
 {
-    /// <summary>Encodes a map into a right-sized buffer using a pooled scratch buffer.</summary>
-    public static byte[] WriteMap(VoxelMap map)
-    {
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(VxlWriter.GetMaxSize());
-        try
-        {
-            int written = VxlWriter.Write(map, buffer);
-            return buffer.AsSpan(0, written).ToArray();
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
+    /// <summary>Encodes a map into a right-sized buffer.</summary>
+    public static byte[] WriteMap(VoxelMap map) => VxlWriter.WriteToArray(map);
 
     /// <summary>Counts the solid voxels in a map.</summary>
     public static int CountSolidVoxels(VoxelMap map)
