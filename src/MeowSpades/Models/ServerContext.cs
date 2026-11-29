@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using Arch.Core;
 using Enet;
 
@@ -8,7 +7,7 @@ public sealed class ServerContext
 {
     private readonly PlayerSlot[] _slots;
     private readonly Dictionary<uint, byte> _connectIdToSlot;
-    private readonly ConcurrentQueue<OutboundPacket> _outboundPackets = new();
+    private readonly Queue<OutboundPacket> _outboundPackets = new();
     public float DeltaTime { get; set; }
 
     public ServerContext(int maxPlayers = 32)
@@ -37,8 +36,11 @@ public sealed class ServerContext
 
     public bool TryRelease(EnetPeer peer, out byte id, out Entity entity)
     {
-        if (_connectIdToSlot.Remove(peer.ConnectId, out id))
+        if (_connectIdToSlot.TryGetValue(peer.ConnectId, out id) &&
+            _slots[id].IsOccupied &&
+            _slots[id].Peer.ConnectId == peer.ConnectId)
         {
+            _connectIdToSlot.Remove(peer.ConnectId);
             entity = _slots[id].Entity;
             _slots[id] = default;
             return true;
