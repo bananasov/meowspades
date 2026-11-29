@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Numerics;
 using MeowSpades.Binary;
 using MeowSpades.Vxl.Extensions;
@@ -50,6 +51,46 @@ public static class VxlWriter
         }
 
         return writer.WrittenCount;
+    }
+
+    /// <summary>Encodes a map into a newly allocated array sized to the encoded output.</summary>
+    /// <param name="map">The map to encode.</param>
+    /// <returns>The encoded VXL bytes.</returns>
+    public static byte[] WriteToArray(VoxelMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        int size = MeasureSize(map);
+        var result = new byte[size];
+        Write(map, result);
+
+        return result;
+    }
+
+    /// <summary>Measures the number of bytes required to encode a map.</summary>
+    /// <param name="map">The map to measure.</param>
+    /// <returns>The encoded size in bytes.</returns>
+    public static int MeasureSize(VoxelMap map)
+    {
+        ArgumentNullException.ThrowIfNull(map);
+
+        const int ColumnsPerChunk = VoxelMap.SizeX;
+        byte[] buffer = ArrayPool<byte>.Shared.Rent(GetMaxSize(ColumnsPerChunk));
+
+        try
+        {
+            int total = 0;
+            for (int start = 0; start < VoxelMap.ColumnCount; start += ColumnsPerChunk)
+            {
+                total += Write(map, buffer, start, ColumnsPerChunk);
+            }
+
+            return total;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static void WriteColumn(
@@ -116,7 +157,7 @@ public static class VxlWriter
         }
     }
 
-    private static ulong GetSurrounded(Span<ulong> columns, int column)
+    private static ulong GetSurrounded(ReadOnlySpan<ulong> columns, int column)
     {
         int x = column % VoxelMap.SizeX;
         ulong left = x > 0 ? columns[column - 1] : ulong.MaxValue;
@@ -137,7 +178,7 @@ public static class VxlWriter
 
     private static void WriteColorRecords(
         scoped ref SpanWriter writer,
-        scoped Span<byte> colorData,
+        scoped ReadOnlySpan<byte> colorData,
         int column,
         int startZ,
         int endZ,
