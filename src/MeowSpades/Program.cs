@@ -25,7 +25,8 @@ Log.Information("Creating Enet host");
 using var host = ManagedEnetHost.Create(address, MAX_CLIENTS, 0, 0, 0, EnetHostOption.Ipv6DualMode);
 if (!host.TrySetCompressorWithRangeCoder())
 {
-    Log.Warning("Failed to enable the range coder compressor");
+    Log.Error("Failed to enable the range coder compressor");
+    return -1;
 }
 
 Log.Information("Creating World and initializing systems");
