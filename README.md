@@ -4,7 +4,7 @@ MeowSpades is a server implementation for the Ace of Spades protocol version 0.7
 
 ## Architecture
 
-MeowSpades uses an Entity Component System (ECS) architecture. It is based on Arch (ECS).
+MeowSpades uses an Entity Component System (ECS) architecture. It is based on [Arch](https://github.com/genaray/Arch).
 
 ## Performance
 
