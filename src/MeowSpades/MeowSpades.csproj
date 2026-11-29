@@ -16,4 +16,8 @@
     <PackageReference Include="yENet" Version="1.2.2" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\MeowSpades.Protocol\MeowSpades.Protocol.csproj" />
+  </ItemGroup>
+
 </Project>
