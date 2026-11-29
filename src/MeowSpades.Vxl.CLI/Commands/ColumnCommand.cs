@@ -1,4 +1,5 @@
 using System.CommandLine;
+using MeowSpades.Vxl.CLI.Reports;
 using MeowSpades.Vxl.Models;
 
 namespace MeowSpades.Vxl.CLI.Commands;

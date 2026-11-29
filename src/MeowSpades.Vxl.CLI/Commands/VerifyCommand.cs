@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.CommandLine;
 using System.Numerics;
 using MeowSpades.Vxl.Models;
@@ -22,7 +21,7 @@ internal static class VerifyCommand
             {
                 byte[] original = File.ReadAllBytes(file.FullName);
                 VoxelMap first = VxlReader.Read(original);
-                byte[] encoded = WriteMap(first);
+                byte[] encoded = VxlWriter.WriteToArray(first);
                 VoxelMap second = VxlReader.Read(encoded);
 
                 string? mismatch = FindMismatch(first, second);
@@ -56,19 +55,6 @@ internal static class VerifyCommand
         return command;
     }
 
-    private static byte[] WriteMap(VoxelMap map)
-    {
-        byte[] buffer = ArrayPool<byte>.Shared.Rent(VxlWriter.GetMaxSize());
-        try
-        {
-            int written = VxlWriter.Write(map, buffer);
-            return buffer.AsSpan(0, written).ToArray();
-        }
-        finally
-        {
-            ArrayPool<byte>.Shared.Return(buffer);
-        }
-    }
 
     private static string? FindMismatch(VoxelMap expected, VoxelMap actual)
     {
