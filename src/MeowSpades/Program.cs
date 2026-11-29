@@ -65,3 +65,5 @@ finally
 {
     _systems.Dispose();
 }
+
+return 0;
