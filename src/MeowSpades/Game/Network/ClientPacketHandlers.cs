@@ -1,5 +1,8 @@
+using Arch.Core;
+using MeowSpades.Game.Components;
 using MeowSpades.Protocol;
 using MeowSpades.Protocol.Client;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.Handling;
 using Serilog;
 
@@ -29,6 +32,7 @@ public static class ClientPacketHandlers
         registry.Register<VersionHandshakeResponsePacket>(IgnorePacket);
         registry.Register<VersionResponsePacket>(HandleVersionResponse);
         registry.Register<VersionResponseExtendedPacket>(IsExtendedVersionResponse, IgnorePacket);
+        registry.Register<ExistingPlayerPacket>(HandleExistingPlayer);
 
         return registry;
     }
@@ -53,6 +57,76 @@ public static class ClientPacketHandlers
             packet.VersionRevision,
             packet.OperatingSystem);
     }
+
+    private static void HandleExistingPlayer(in ExistingPlayerPacket packet, in InboundPacketContext context)
+    {
+        if (packet.PlayerId != context.PlayerId)
+        {
+            Log.Warning(
+                "Ignoring identity packet from player {PlayerId} claiming to be {ClaimedPlayerId}",
+                context.PlayerId,
+                packet.PlayerId);
+            return;
+        }
+
+        Entity entity = context.Slot.Entity;
+        ref var joinState = ref context.World.Get<JoinState>(entity);
+        if (joinState.IdentityReceived)
+        {
+            Log.Warning("Ignoring duplicate identity packet from player {PlayerId}", context.PlayerId);
+            return;
+        }
+
+        var name = SanitizeName(packet.Name, context.PlayerId);
+        var team = NormalizeTeam(packet.Team);
+        var weapon = NormalizeEnum(packet.Weapon, WeaponType.Rifle);
+        var tool = NormalizeEnum(packet.HeldItem, ToolType.Spade);
+
+        ref var identity = ref context.World.Get<Identity>(entity);
+        identity.Name = name;
+        identity.Team = team;
+        identity.BlockColor = packet.BlockColor;
+
+        ref var loadout = ref context.World.Get<Loadout>(entity);
+        loadout.Weapon = weapon;
+        loadout.Tool = tool;
+
+        ref var score = ref context.World.Get<Score>(entity);
+        score.Value = packet.Kills;
+
+        joinState.IdentityReceived = true;
+
+        Log.Information(
+            "Player {PlayerId} identified as {PlayerName} on {Team} with weapon {Weapon}",
+            context.PlayerId,
+            name,
+            team,
+            weapon);
+    }
+
+    private static string SanitizeName(string name, byte playerId)
+    {
+        int terminator = name.IndexOf('\0');
+        if (terminator >= 0)
+        {
+            name = name[..terminator];
+        }
+
+        name = name.Trim();
+        if (name.Length == 0)
+        {
+            return $"Player {playerId}";
+        }
+
+        const int MaximumNameLength = 128;
+        return name.Length > MaximumNameLength ? name[..MaximumNameLength] : name;
+    }
+
+    private static TeamId NormalizeTeam(TeamId team) =>
+        team is TeamId.Blue or TeamId.Green ? team : TeamId.Spectator;
+
+    private static TEnum NormalizeEnum<TEnum>(TEnum value, TEnum fallback)
+        where TEnum : struct, Enum => Enum.IsDefined(value) ? value : fallback;
 
     // TODO: Replace the ignore handlers with packet processing as the corresponding systems are added.
     private static void IgnorePacket<TPacket>(in TPacket packet, in InboundPacketContext context)
