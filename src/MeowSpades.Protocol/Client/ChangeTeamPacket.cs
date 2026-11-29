@@ -1,4 +1,5 @@
 using MeowSpades.Binary;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.IO;
 
 namespace MeowSpades.Protocol.Client;
@@ -8,7 +9,7 @@ namespace MeowSpades.Protocol.Client;
 /// <param name="Team">The requested team identifier.</param>
 public readonly record struct ChangeTeamPacket(
     byte PlayerId,
-    byte Team
+    TeamId Team
 ) : IPacket<ChangeTeamPacket>
 {
     /// <inheritdoc />
@@ -27,7 +28,7 @@ public readonly record struct ChangeTeamPacket(
         PacketValidation.ThrowIfInvalidPacketId(reader.ReadByte(), Id);
 
         var playerId = reader.ReadByte();
-        var team = reader.ReadByte();
+        var team = (TeamId)reader.ReadByte();
 
         return new ChangeTeamPacket(playerId, team);
     }
@@ -38,7 +39,7 @@ public readonly record struct ChangeTeamPacket(
         var writer = new SpanWriter(destination);
         writer.WriteByte(Id);
         writer.WriteByte(PlayerId);
-        writer.WriteByte(Team);
+        writer.WriteByte((byte)Team);
 
         return writer.WrittenCount;
     }

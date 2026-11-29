@@ -1,4 +1,5 @@
 using MeowSpades.Binary;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.IO;
 
 namespace MeowSpades.Protocol.Client;
@@ -8,7 +9,7 @@ namespace MeowSpades.Protocol.Client;
 /// <param name="WeaponId">The requested weapon identifier.</param>
 public readonly record struct ChangeWeaponPacket(
     byte PlayerId,
-    byte WeaponId
+    WeaponType WeaponId
 ) : IPacket<ChangeWeaponPacket>
 {
     /// <inheritdoc />
@@ -27,7 +28,7 @@ public readonly record struct ChangeWeaponPacket(
         PacketValidation.ThrowIfInvalidPacketId(reader.ReadByte(), Id);
 
         var playerId = reader.ReadByte();
-        var weaponId = reader.ReadByte();
+        var weaponId = (WeaponType)reader.ReadByte();
 
         return new ChangeWeaponPacket(playerId, weaponId);
     }
@@ -38,7 +39,7 @@ public readonly record struct ChangeWeaponPacket(
         var writer = new SpanWriter(destination);
         writer.WriteByte(Id);
         writer.WriteByte(PlayerId);
-        writer.WriteByte(WeaponId);
+        writer.WriteByte((byte)WeaponId);
 
         return writer.WrittenCount;
     }

@@ -1,4 +1,5 @@
 using MeowSpades.Binary;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.IO;
 
 namespace MeowSpades.Protocol.Server;
@@ -7,7 +8,7 @@ namespace MeowSpades.Protocol.Server;
 /// <param name="PlayerId">The player identifier.</param>
 /// <param name="Team">The team identifier.</param>
 /// <param name="Weapon">The weapon identifier.</param>
-public readonly record struct ShortPlayerDataPacket(byte PlayerId, byte Team, byte Weapon) : IPacket<ShortPlayerDataPacket>
+public readonly record struct ShortPlayerDataPacket(byte PlayerId, TeamId Team, WeaponType Weapon) : IPacket<ShortPlayerDataPacket>
 {
     /// <inheritdoc />
     public static byte Id => 10;
@@ -22,8 +23,8 @@ public readonly record struct ShortPlayerDataPacket(byte PlayerId, byte Team, by
         PacketValidation.ThrowIfInvalidPacketId(reader.ReadByte(), Id);
 
         var playerId = reader.ReadByte();
-        var team = reader.ReadByte();
-        var weapon = reader.ReadByte();
+        var team = (TeamId)reader.ReadByte();
+        var weapon = (WeaponType)reader.ReadByte();
 
         return new ShortPlayerDataPacket(playerId, team, weapon);
     }
@@ -37,8 +38,8 @@ public readonly record struct ShortPlayerDataPacket(byte PlayerId, byte Team, by
         var writer = new SpanWriter(destination);
         writer.WriteByte(Id);
         writer.WriteByte(PlayerId);
-        writer.WriteByte(Team);
-        writer.WriteByte(Weapon);
+        writer.WriteByte((byte)Team);
+        writer.WriteByte((byte)Weapon);
 
         return writer.WrittenCount;
     }

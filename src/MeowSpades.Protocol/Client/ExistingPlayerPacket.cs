@@ -1,5 +1,6 @@
 using System.Text;
 using MeowSpades.Binary;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.IO;
 using MeowSpades.Protocol.Models;
 
@@ -15,9 +16,9 @@ namespace MeowSpades.Protocol.Client;
 /// <param name="Name">The CP437-encoded name as a .NET string.</param>
 public readonly record struct ExistingPlayerPacket(
     byte PlayerId,
-    byte Team,
-    byte Weapon,
-    byte HeldItem,
+    TeamId Team,
+    WeaponType Weapon,
+    ToolType HeldItem,
     uint Kills,
     Color BlockColor,
     string Name
@@ -41,9 +42,9 @@ public readonly record struct ExistingPlayerPacket(
         PacketValidation.ThrowIfInvalidPacketId(reader.ReadByte(), Id);
 
         var playerId = reader.ReadByte();
-        var team = reader.ReadByte();
-        var weapon = reader.ReadByte();
-        var heldItem = reader.ReadByte();
+        var team = (TeamId)reader.ReadByte();
+        var weapon = (WeaponType)reader.ReadByte();
+        var heldItem = (ToolType)reader.ReadByte();
         var kills = reader.ReadUInt32();
         var blockColor = reader.ReadColor();
 
@@ -67,9 +68,9 @@ public readonly record struct ExistingPlayerPacket(
         var writer = new SpanWriter(destination);
         writer.WriteByte(Id);
         writer.WriteByte(PlayerId);
-        writer.WriteByte(Team);
-        writer.WriteByte(Weapon);
-        writer.WriteByte(HeldItem);
+        writer.WriteByte((byte)Team);
+        writer.WriteByte((byte)Weapon);
+        writer.WriteByte((byte)HeldItem);
         writer.WriteUInt32(Kills);
         writer.WriteColor(BlockColor);
         writer.WriteBytes(Cp437.GetBytes(Name));

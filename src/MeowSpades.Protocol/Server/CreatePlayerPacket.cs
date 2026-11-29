@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text;
 using MeowSpades.Binary;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.IO;
 
 namespace MeowSpades.Protocol.Server;
@@ -13,8 +14,8 @@ namespace MeowSpades.Protocol.Server;
 /// <param name="Name">The CP437-encoded player name as a .NET string.</param>
 public readonly record struct CreatePlayerPacket(
     byte PlayerId,
-    byte Weapon,
-    byte Team,
+    WeaponType Weapon,
+    TeamId Team,
     Vector3 Position,
     string Name
 ) : IPacket<CreatePlayerPacket>
@@ -37,8 +38,8 @@ public readonly record struct CreatePlayerPacket(
         PacketValidation.ThrowIfInvalidPacketId(reader.ReadByte(), Id);
 
         var playerId = reader.ReadByte();
-        var weapon = reader.ReadByte();
-        var team = reader.ReadByte();
+        var weapon = (WeaponType)reader.ReadByte();
+        var team = (TeamId)reader.ReadByte();
         var position = reader.ReadVector3();
 
         var nameBytes = reader.ReadBytes(reader.Remaining);
@@ -59,8 +60,8 @@ public readonly record struct CreatePlayerPacket(
         var writer = new SpanWriter(destination);
         writer.WriteByte(Id);
         writer.WriteByte(PlayerId);
-        writer.WriteByte(Weapon);
-        writer.WriteByte(Team);
+        writer.WriteByte((byte)Weapon);
+        writer.WriteByte((byte)Team);
         writer.WriteVector3(Position);
         writer.WriteBytes(Cp437.GetBytes(Name));
 
