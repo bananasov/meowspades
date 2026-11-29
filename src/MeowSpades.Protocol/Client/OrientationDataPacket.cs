@@ -12,6 +12,7 @@ public readonly record struct OrientationDataPacket(
     /// <inheritdoc />
     public static byte Id => 1;
 
+    /// <inheritdoc />
     public static OrientationDataPacket Deserialize(ReadOnlySpan<byte> source)
     {
         const int SerializedSize = 13;

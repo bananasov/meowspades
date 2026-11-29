@@ -17,6 +17,7 @@ public readonly record struct ChangeWeaponPacket(
     /// <inheritdoc />
     public int GetMaxSize() => 3;
 
+    /// <inheritdoc />
     public static ChangeWeaponPacket Deserialize(ReadOnlySpan<byte> source)
     {
         const int SerializedSize = 3;
@@ -31,6 +32,7 @@ public readonly record struct ChangeWeaponPacket(
         return new ChangeWeaponPacket(playerId, weaponId);
     }
 
+    /// <inheritdoc />
     public int Serialize(Span<byte> destination)
     {
         var writer = new SpanWriter(destination);

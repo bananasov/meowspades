@@ -10,6 +10,7 @@ public readonly record struct MapCachedPacket(bool Cached) : IPacket<MapCachedPa
     /// <inheritdoc />
     public static byte Id => 31;
 
+    /// <inheritdoc />
     public static MapCachedPacket Deserialize(ReadOnlySpan<byte> source)
     {
         const int SerializedSize = 2;

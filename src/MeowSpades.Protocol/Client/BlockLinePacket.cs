@@ -33,7 +33,6 @@ public readonly record struct BlockLinePacket(
         var startLocation = reader.ReadInt32Vector3();
         var endLocation = reader.ReadInt32Vector3();
 
-
         return new BlockLinePacket(playerId, startLocation, endLocation);
     }
 
