@@ -4,6 +4,7 @@ using Enet;
 using MeowSpades.Game.Components;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
+using MeowSpades.Protocol.Client;
 using MeowSpades.Protocol.Handling;
 using Serilog;
 
@@ -60,7 +61,11 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
                 PlayerID = (byte)id,
                 State = PlayerState.StartingMap,
             },
-            new MapTransfer());
+            new MapTransfer(),
+            JoinState.CreateDefault(),
+            Identity.CreateDefault(),
+            new Loadout(),
+            new Score());
         context.TryAllocate(@event.Peer, entity, (byte)id);
 
 
@@ -88,6 +93,21 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
         if (!context.TryGetByPeer(@event.Peer, out var playerId, out var slot))
         {
             Log.Warning("Ignoring packet from an untracked peer {ConnectId}", @event.Peer.ConnectId);
+            return;
+        }
+
+        ref Player player = ref World.Get<Player>(slot.Entity);
+        ref JoinState joinState = ref World.Get<JoinState>(slot.Entity);
+
+        if (player.State == PlayerState.Joining &&
+            !joinState.IdentityReceived &&
+            data[0] != ExistingPlayerPacket.Id)
+        {
+            Log.Warning(
+                "Disconnecting player {PlayerId}: expected identity packet before packet {PacketId}",
+                playerId,
+                data[0]);
+            @event.Peer.DisconnectNow((uint)DisconnectReason.KickedInGame);
             return;
         }
 
