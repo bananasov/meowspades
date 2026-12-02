@@ -65,7 +65,9 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
             JoinState.CreateDefault(),
             Identity.CreateDefault(),
             new Loadout(),
-            new Score());
+            new Score(),
+            new Health(100, 100),
+            new Transform(default, default));
         context.TryAllocate(@event.Peer, entity, (byte)id);
 
 

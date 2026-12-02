@@ -19,10 +19,6 @@ public sealed class WorldUpdateSystem(World world) : BaseSystem<World, ServerCon
                 case PlayerState.Disconnected:
                     break;
 
-                case PlayerState.Joining:
-                    // TODO: Handle players joining.
-                    break;
-
                 case PlayerState.Spawning:
                     // TODO: Handle player spawning.
                     break;
