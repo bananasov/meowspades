@@ -1,0 +1,26 @@
+// MeowSpades server configuration.
+server {
+    // UDP port to listen on. Can be overridden with --port.
+    port 32887
+
+    // Maximum number of connected clients.
+    max-clients 32
+
+    map {
+        // Path to the VXL map. Relative paths resolve from this file.
+        // Can be overridden with --map.
+        path "Hallway.vxl"
+
+        // Spawn segments. Players spawn at a random point between start and end,
+        // snapped to the top of solid ground.
+        blue-spawn {
+            start 64 233 32
+            end 118 287 32
+        }
+
+        green-spawn {
+            start 393 225 32
+            end 447 278 32
+        }
+    }
+}

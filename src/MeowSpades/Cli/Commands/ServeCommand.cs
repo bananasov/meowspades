@@ -12,18 +12,17 @@ internal static class ServeCommand
     {
         var configOption = new Option<string?>("--config", "-c")
         {
-            Description = "Path to the server configuration file. Loading is not implemented yet.",
+            Description = "Path to the KDL server configuration file.",
         };
 
-        var portOption = new Option<int>("--port", "-p")
+        var portOption = new Option<int?>("--port", "-p")
         {
-            Description = "UDP port to listen on.",
-            DefaultValueFactory = _ => 32887,
+            Description = "UDP port to listen on. Overrides the configuration value.",
         };
 
         portOption.Validators.Add(result =>
         {
-            int port = result.GetValueOrDefault<int>();
+            int? port = result.GetValueOrDefault<int?>();
             if (port is < 1 or > ushort.MaxValue)
             {
                 result.AddError("Port must be between 1 and 65535.");
@@ -42,9 +41,10 @@ internal static class ServeCommand
 
         command.SetAction(parseResult =>
         {
+            int? port = parseResult.GetValue(portOption);
             var options = new ServeOptions(
                 parseResult.GetValue(configOption),
-                (ushort)parseResult.GetValue(portOption),
+                port is null ? null : (ushort)port.Value,
                 parseResult.GetValue(mapOption));
 
             return ServerRunner.Run(options);
