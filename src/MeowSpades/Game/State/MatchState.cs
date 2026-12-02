@@ -39,6 +39,12 @@ public sealed class MatchState
     /// <summary>Gets or sets the green team spawn area.</summary>
     public SpawnArea GreenSpawn { get; set; } = ServerConfig.DefaultGreenSpawn;
 
+    /// <summary>Gets or sets the blue team tent position.</summary>
+    public Vector3 BlueTent { get; set; } = ServerConfig.DefaultBlueSpawn.Center;
+
+    /// <summary>Gets or sets the green team tent position.</summary>
+    public Vector3 GreenTent { get; set; } = ServerConfig.DefaultGreenSpawn.Center;
+
     /// <summary>Creates the default Capture the Flag match state.</summary>
     /// <returns>A new match state with the default teams and bases.</returns>
     public static MatchState CreateDefault()
@@ -56,6 +62,8 @@ public sealed class MatchState
             Mode = GameMode.CaptureTheFlag,
             BlueSpawn = new SpawnArea(team1Base, team1Base),
             GreenSpawn = new SpawnArea(team2Base, team2Base),
+            BlueTent = team1Base,
+            GreenTent = team2Base,
             CaptureTheFlag = new CaptureTheFlagState(
                 Team1Score: 0,
                 Team2Score: 0,
@@ -98,20 +106,29 @@ public sealed class MatchState
         _ => new Vector3(256, 256, 32),
     };
 
-    /// <summary>Sets the team spawn areas and keeps the CTF bases in sync.</summary>
+    /// <summary>Sets the team spawn areas.</summary>
     /// <param name="blueSpawn">The blue team spawn area.</param>
     /// <param name="greenSpawn">The green team spawn area.</param>
     public void SetSpawnAreas(SpawnArea blueSpawn, SpawnArea greenSpawn)
     {
         BlueSpawn = blueSpawn;
         GreenSpawn = greenSpawn;
+    }
+
+    /// <summary>Sets the team tent positions and keeps the CTF bases in sync.</summary>
+    /// <param name="blueTent">The blue team tent position.</param>
+    /// <param name="greenTent">The green team tent position.</param>
+    public void SetTentPositions(Vector3 blueTent, Vector3 greenTent)
+    {
+        BlueTent = blueTent;
+        GreenTent = greenTent;
 
         if (CaptureTheFlag is CaptureTheFlagState captureTheFlag)
         {
             CaptureTheFlag = captureTheFlag with
             {
-                Team1Base = blueSpawn.Center,
-                Team2Base = greenSpawn.Center,
+                Team1Base = blueTent,
+                Team2Base = greenTent,
             };
         }
     }

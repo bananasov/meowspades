@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Net;
+using System.Numerics;
 using System.Text;
 using Arch.Core;
 using Arch.System;
@@ -59,10 +60,21 @@ internal static class ServerRunner
         Log.Information("Creating World and initializing systems");
         using var world = World.Create();
         var context = new ServerContext(config.MaxClients);
+        var spawnResolver = new SpawnResolver(map.Map);
         var matchState = MatchState.CreateDefault();
         matchState.SetSpawnAreas(config.BlueSpawn, config.GreenSpawn);
+
+        Vector3 blueTent = ResolveTentPosition(spawnResolver, config.BlueSpawn, "blue");
+        Vector3 greenTent = ResolveTentPosition(spawnResolver, config.GreenSpawn, "green");
+        matchState.SetTentPositions(blueTent, greenTent);
+
+        Log.Information(
+            "Resolved tent positions: blue {BlueTent}, green {GreenTent}",
+            blueTent,
+            greenTent);
+
         var roster = new PlayerRoster(world);
-        using var systems = CreateSystems(world, host, map, matchState, roster);
+        using var systems = CreateSystems(world, host, map, matchState, roster, spawnResolver);
 
         RunUpdateLoop(systems, context);
 
@@ -148,9 +160,9 @@ internal static class ServerRunner
         ManagedEnetHost host,
         MapAsset map,
         MatchState matchState,
-        PlayerRoster roster)
+        PlayerRoster roster,
+        SpawnResolver spawnResolver)
     {
-        var spawnResolver = new SpawnResolver(map.Map);
         var systems = new Group<ServerContext>(
             "Systems",
             new IngressSystem(world, host),
@@ -162,6 +174,22 @@ internal static class ServerRunner
         systems.Initialize();
 
         return systems;
+    }
+
+    private static Vector3 ResolveTentPosition(SpawnResolver resolver, SpawnArea area, string team)
+    {
+        Vector3 desired = area.GetSpawnPosition();
+        if (resolver.TryResolve(desired, out Vector3 resolved))
+        {
+            return resolved;
+        }
+
+        Log.Warning(
+            "No solid ground found for {Team} tent near {Position}; using the configured position",
+            team,
+            desired);
+
+        return desired;
     }
 
     private static void RunUpdateLoop(Group<ServerContext> systems, ServerContext context)
