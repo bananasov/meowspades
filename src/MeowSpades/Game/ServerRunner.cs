@@ -6,6 +6,7 @@ using Arch.System;
 using enet;
 using Enet;
 using MeowSpades.Cli;
+using MeowSpades.Config;
 using MeowSpades.Game.Maps;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Players;
@@ -19,24 +20,37 @@ namespace MeowSpades.Game;
 /// <summary>Hosts the ENet server and runs the game update loop.</summary>
 internal static class ServerRunner
 {
-    // TODO: Read this from the configuration file once config loading is implemented.
-    private const int DefaultMaxClients = 32;
-
     /// <summary>Runs the server using the supplied command-line options.</summary>
     /// <param name="options">The parsed server options.</param>
     /// <returns>The process exit code.</returns>
     internal static int Run(ServeOptions options)
     {
         using var log = CreateLogger();
-        WarnIfConfigNotLoaded(options.ConfigPath);
 
-        MapAsset? map = LoadMap(options.MapPath);
+        ServerConfig? config = LoadConfig(options.ConfigPath);
+        if (config is null)
+        {
+            return -1;
+        }
+
+        ushort port = options.Port ?? config.Port;
+        string? mapPath = options.MapPath ?? config.MapPath;
+
+        Log.Information(
+            "Server configuration: port {Port}, max clients {MaxClients}, map {MapPath}, blue spawn {BlueSpawn}, green spawn {GreenSpawn}",
+            port,
+            config.MaxClients,
+            mapPath ?? "(empty)",
+            config.BlueSpawn,
+            config.GreenSpawn);
+
+        MapAsset? map = LoadMap(mapPath);
         if (map is null)
         {
             return -1;
         }
 
-        using var host = CreateHost(options.Port);
+        using var host = CreateHost(port, config.MaxClients);
         if (host is null)
         {
             return -1;
@@ -44,9 +58,10 @@ internal static class ServerRunner
 
         Log.Information("Creating World and initializing systems");
         using var world = World.Create();
-        var context = new ServerContext(DefaultMaxClients);
+        var context = new ServerContext(config.MaxClients);
         var matchState = MatchState.CreateDefault();
-        var roster = new PlayerRoster(world, matchState);
+        matchState.SetSpawnAreas(config.BlueSpawn, config.GreenSpawn);
+        var roster = new PlayerRoster(world);
         using var systems = CreateSystems(world, host, map, matchState, roster);
 
         RunUpdateLoop(systems, context);
@@ -66,13 +81,23 @@ internal static class ServerRunner
         return logger;
     }
 
-    private static void WarnIfConfigNotLoaded(string? configPath)
+    private static ServerConfig? LoadConfig(string? configPath)
     {
-        if (configPath is not null)
+        if (string.IsNullOrWhiteSpace(configPath))
         {
-            Log.Warning(
-                "Configuration loading is not implemented yet; ignoring {ConfigPath}",
-                configPath);
+            return ServerConfig.Default;
+        }
+
+        try
+        {
+            ServerConfig config = ServerConfigLoader.Load(configPath);
+            Log.Information("Loaded configuration from {ConfigPath}", configPath);
+            return config;
+        }
+        catch (Exception exception)
+        {
+            Log.Error(exception, "Failed to load configuration {ConfigPath}", configPath);
+            return null;
         }
     }
 
@@ -102,12 +127,12 @@ internal static class ServerRunner
         }
     }
 
-    private static ManagedEnetHost? CreateHost(ushort port)
+    private static ManagedEnetHost? CreateHost(ushort port, int maxClients)
     {
         ENetAddress.FromIpAddress(IPAddress.IPv6Any, port, out var address);
 
-        Log.Information("Creating Enet host on port {Port}", port);
-        var host = ManagedEnetHost.Create(address, (nuint)DefaultMaxClients, 0, 0, 0, EnetHostOption.Ipv6DualMode);
+        Log.Information("Creating Enet host on port {Port} for up to {MaxClients} clients", port, maxClients);
+        var host = ManagedEnetHost.Create(address, (nuint)maxClients, 0, 0, 0, EnetHostOption.Ipv6DualMode);
         if (!host.TrySetCompressorWithRangeCoder())
         {
             Log.Error("Failed to enable the range coder compressor");
@@ -125,12 +150,13 @@ internal static class ServerRunner
         MatchState matchState,
         PlayerRoster roster)
     {
+        var spawnResolver = new SpawnResolver(map.Map);
         var systems = new Group<ServerContext>(
             "Systems",
             new IngressSystem(world, host),
             new WorldUpdateSystem(world),
             new MapTransferSystem(world, map, matchState),
-            new PlayerJoinSystem(world, roster, matchState),
+            new PlayerJoinSystem(world, roster, matchState, spawnResolver),
             new EgressSystem(world, host)
         );
         systems.Initialize();
