@@ -132,6 +132,10 @@ public static class ClientPacketHandlers
     private static void IgnorePacket<TPacket>(in TPacket packet, in InboundPacketContext context)
         where TPacket : struct, IPacket<TPacket>
     {
+        Log.Information(
+            "Ignoring {PacketType} from player {PlayerId}",
+            typeof(TPacket).Name,
+            context.PlayerId);
     }
 
     private static bool IsExtendedVersionResponse(ReadOnlySpan<byte> payload) =>
