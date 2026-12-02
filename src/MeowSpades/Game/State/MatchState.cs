@@ -1,4 +1,5 @@
 using System.Numerics;
+using MeowSpades.Config;
 using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.Models;
 using MeowSpades.Protocol.State;
@@ -32,6 +33,12 @@ public sealed class MatchState
     /// <summary>Gets or sets the Territory Control territories when <see cref="Mode"/> is TC.</summary>
     public ReadOnlyMemory<TerritoryState> Territories { get; set; } = ReadOnlyMemory<TerritoryState>.Empty;
 
+    /// <summary>Gets or sets the blue team spawn area.</summary>
+    public SpawnArea BlueSpawn { get; set; } = ServerConfig.DefaultBlueSpawn;
+
+    /// <summary>Gets or sets the green team spawn area.</summary>
+    public SpawnArea GreenSpawn { get; set; } = ServerConfig.DefaultGreenSpawn;
+
     /// <summary>Creates the default Capture the Flag match state.</summary>
     /// <returns>A new match state with the default teams and bases.</returns>
     public static MatchState CreateDefault()
@@ -47,6 +54,8 @@ public sealed class MatchState
             Team1Name = "Blue",
             Team2Name = "Green",
             Mode = GameMode.CaptureTheFlag,
+            BlueSpawn = new SpawnArea(team1Base, team1Base),
+            GreenSpawn = new SpawnArea(team2Base, team2Base),
             CaptureTheFlag = new CaptureTheFlagState(
                 Team1Score: 0,
                 Team2Score: 0,
@@ -84,8 +93,26 @@ public sealed class MatchState
     /// <returns>The spawn position.</returns>
     public Vector3 GetSpawnPosition(TeamId team) => team switch
     {
-        TeamId.Blue => CaptureTheFlag?.Team1Base ?? new Vector3(128, 128, 32),
-        TeamId.Green => CaptureTheFlag?.Team2Base ?? new Vector3(384, 384, 32),
+        TeamId.Blue => BlueSpawn.GetSpawnPosition(),
+        TeamId.Green => GreenSpawn.GetSpawnPosition(),
         _ => new Vector3(256, 256, 32),
     };
+
+    /// <summary>Sets the team spawn areas and keeps the CTF bases in sync.</summary>
+    /// <param name="blueSpawn">The blue team spawn area.</param>
+    /// <param name="greenSpawn">The green team spawn area.</param>
+    public void SetSpawnAreas(SpawnArea blueSpawn, SpawnArea greenSpawn)
+    {
+        BlueSpawn = blueSpawn;
+        GreenSpawn = greenSpawn;
+
+        if (CaptureTheFlag is CaptureTheFlagState captureTheFlag)
+        {
+            CaptureTheFlag = captureTheFlag with
+            {
+                Team1Base = blueSpawn.Center,
+                Team2Base = greenSpawn.Center,
+            };
+        }
+    }
 }
