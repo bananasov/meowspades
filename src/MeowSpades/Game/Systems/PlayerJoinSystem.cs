@@ -3,6 +3,7 @@ using Arch.Core;
 using Arch.System;
 using Enet;
 using MeowSpades.Game.Components;
+using MeowSpades.Game.Maps;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
 using MeowSpades.Game.Players;
@@ -15,7 +16,11 @@ using Serilog;
 namespace MeowSpades.Game.Systems;
 
 /// <summary>Completes the join handshake and spawns players after identity and roster synchronization.</summary>
-public sealed class PlayerJoinSystem(World world, PlayerRoster roster, MatchState matchState)
+public sealed class PlayerJoinSystem(
+    World world,
+    PlayerRoster roster,
+    MatchState matchState,
+    SpawnResolver spawnResolver)
     : BaseSystem<World, ServerContext>(world)
 {
     private readonly QueryDescription playerQuery =
@@ -60,7 +65,15 @@ public sealed class PlayerJoinSystem(World world, PlayerRoster roster, MatchStat
 
     private void Spawn(ServerContext context, Entity entity, ref Player player, ref Identity identity, ref Loadout loadout)
     {
-        Vector3 spawnPosition = matchState.GetSpawnPosition(identity.Team);
+        Vector3 desiredSpawn = matchState.GetSpawnPosition(identity.Team);
+        if (!spawnResolver.TryResolve(desiredSpawn, out Vector3 spawnPosition))
+        {
+            Log.Warning(
+                "No solid ground found near spawn {SpawnPosition}; using the configured position",
+                desiredSpawn);
+            spawnPosition = desiredSpawn;
+        }
+
         Vector3 orientation = identity.Team switch
         {
             TeamId.Blue => new Vector3(1, 0, 0),
@@ -72,7 +85,7 @@ public sealed class PlayerJoinSystem(World world, PlayerRoster roster, MatchStat
         transform.Position = spawnPosition;
         transform.Orientation = orientation;
 
-        roster.BroadcastCreatePlayer(context, entity);
+        roster.BroadcastCreatePlayer(context, entity, spawnPosition);
 
         ref Health health = ref World.Get<Health>(entity);
         PacketSender.Send(context, player.ConnectId, new SetToolPacket(player.PlayerID, loadout.Tool));
