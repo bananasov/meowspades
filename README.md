@@ -51,7 +51,7 @@ server {
 }
 ```
 
-Relative map paths are resolved from the configuration file's directory. Spawns are line segments; players spawn at a random point between `start` and `end`, snapped to the top of solid ground, and the CTF bases use the segment midpoint. The `serve` command accepts:
+Relative map paths are resolved from the configuration file's directory. Spawns are line segments; players and tents are placed at random points between `start` and `end`, snapped to the top of solid ground. Tent positions are used for the CTF bases. The `serve` command accepts:
 
 - `--config`, `-c` — KDL configuration file path
 - `--port`, `-p` — UDP port, overriding the configured value

@@ -21,6 +21,7 @@ public sealed class ServerConfig
         new Vector3(384, 384, 32),
         new Vector3(384, 384, 32));
 
+
     /// <summary>Gets the UDP port to listen on.</summary>
     public ushort Port { get; init; } = DefaultPort;
 
@@ -35,6 +36,7 @@ public sealed class ServerConfig
 
     /// <summary>Gets the green team spawn area.</summary>
     public SpawnArea GreenSpawn { get; init; } = DefaultGreenSpawn;
+
 
     /// <summary>Gets the default configuration.</summary>
     public static ServerConfig Default => new();
