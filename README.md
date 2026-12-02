@@ -22,17 +22,42 @@ Build the solution:
 dotnet build meowspades.slnx
 ```
 
-Run the server with a VXL map:
+Run the server with a KDL configuration file:
 
 ```sh
-dotnet run --project src/MeowSpades -- serve --map path/to/map.vxl
+dotnet run --project src/MeowSpades -- serve --config meowspades.kdl
 ```
 
-The `serve` command accepts:
+Example configuration:
 
-- `--config`, `-c` — configuration file path (loading is not implemented yet)
-- `--port`, `-p` — UDP port to listen on (defaults to `32887`)
-- `--map`, `-m` — VXL map path; an empty map is used when omitted
+```kdl
+server {
+    port 32887
+    max-clients 32
+
+    map {
+        path "path/to/map.vxl"
+
+        blue-spawn {
+            start 128 128 32
+            end 128 384 32
+        }
+
+        green-spawn {
+            start 384 128 32
+            end 384 384 32
+        }
+    }
+}
+```
+
+Relative map paths are resolved from the configuration file's directory. Spawns are line segments; players spawn at a random point between `start` and `end`, snapped to the top of solid ground, and the CTF bases use the segment midpoint. The `serve` command accepts:
+
+- `--config`, `-c` — KDL configuration file path
+- `--port`, `-p` — UDP port, overriding the configured value
+- `--map`, `-m` — VXL map path, overriding the configured value
+
+`max-clients` is configured only through the KDL file. If no configuration is supplied, the defaults are port `32887`, `32` max clients, and an empty map.
 
 ## License
 
