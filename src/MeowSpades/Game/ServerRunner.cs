@@ -8,6 +8,7 @@ using Enet;
 using MeowSpades.Cli;
 using MeowSpades.Game.Maps;
 using MeowSpades.Game.Models;
+using MeowSpades.Game.State;
 using MeowSpades.Game.Systems;
 using Serilog;
 using Serilog.Core;
@@ -43,7 +44,8 @@ internal static class ServerRunner
         Log.Information("Creating World and initializing systems");
         using var world = World.Create();
         var context = new ServerContext(DefaultMaxClients);
-        using var systems = CreateSystems(world, host, map);
+        var matchState = MatchState.CreateDefault();
+        using var systems = CreateSystems(world, host, map, matchState);
 
         RunUpdateLoop(systems, context);
 
@@ -114,13 +116,17 @@ internal static class ServerRunner
         return host;
     }
 
-    private static Group<ServerContext> CreateSystems(World world, ManagedEnetHost host, MapAsset map)
+    private static Group<ServerContext> CreateSystems(
+        World world,
+        ManagedEnetHost host,
+        MapAsset map,
+        MatchState matchState)
     {
         var systems = new Group<ServerContext>(
             "Systems",
             new IngressSystem(world, host),
             new WorldUpdateSystem(world),
-            new MapTransferSystem(world, map),
+            new MapTransferSystem(world, map, matchState),
             new EgressSystem(world, host)
         );
         systems.Initialize();
