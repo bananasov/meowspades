@@ -1,15 +1,15 @@
+using System.Numerics;
 using Arch.Core;
 using MeowSpades.Game.Components;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
-using MeowSpades.Game.State;
 using MeowSpades.Protocol.Client;
 using MeowSpades.Protocol.Server;
 
 namespace MeowSpades.Game.Players;
 
 /// <summary>Sends player roster and lifecycle packets to connected clients.</summary>
-public sealed class PlayerRoster(World world, MatchState matchState)
+public sealed class PlayerRoster(World world)
 {
     private readonly QueryDescription playerQuery = new QueryDescription().WithAll<Player>();
     private readonly QueryDescription readyPlayerQuery = new QueryDescription().WithAll<Player, Identity, Loadout, Score>();
@@ -42,7 +42,8 @@ public sealed class PlayerRoster(World world, MatchState matchState)
     /// <summary>Broadcasts a player spawn to all ready players and the spawned player.</summary>
     /// <param name="context">The server context that owns the outbound queues.</param>
     /// <param name="playerEntity">The player being spawned.</param>
-    public void BroadcastCreatePlayer(ServerContext context, Entity playerEntity)
+    /// <param name="spawnPosition">The spawn position chosen for the player.</param>
+    public void BroadcastCreatePlayer(ServerContext context, Entity playerEntity, Vector3 spawnPosition)
     {
         ref Player player = ref world.Get<Player>(playerEntity);
         ref Identity identity = ref world.Get<Identity>(playerEntity);
@@ -52,7 +53,7 @@ public sealed class PlayerRoster(World world, MatchState matchState)
             PlayerId: player.PlayerID,
             Weapon: loadout.Weapon,
             Team: identity.Team,
-            Position: matchState.GetSpawnPosition(identity.Team),
+            Position: spawnPosition,
             Name: identity.Name);
 
         PacketSender.Send(context, player.ConnectId, packet);
