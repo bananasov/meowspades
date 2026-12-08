@@ -4,7 +4,10 @@ using MeowSpades.Game.Components;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
 using MeowSpades.Protocol.Client;
+using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.Server;
+using MeowSpades.Protocol.State;
+using Serilog;
 
 namespace MeowSpades.Game.Players;
 
@@ -13,6 +16,9 @@ public sealed class PlayerRoster(World world)
 {
     private readonly QueryDescription playerQuery = new QueryDescription().WithAll<Player>();
     private readonly QueryDescription readyPlayerQuery = new QueryDescription().WithAll<Player, Identity, Loadout, Score>();
+    private readonly QueryDescription transformQuery = new QueryDescription().WithAll<Player, Transform>();
+
+    private bool _reportedWorldUpdateOverflow;
 
     /// <summary>Sends every ready player's identity to a joining client.</summary>
     /// <param name="context">The server context that owns the outbound queues.</param>
@@ -81,6 +87,82 @@ public sealed class PlayerRoster(World world)
             if (player.State == PlayerState.Ready && player.PlayerID != playerId)
             {
                 PacketSender.Send(context, player.ConnectId, packet);
+            }
+        });
+    }
+
+    /// <summary>Relays a chat message to ready players, optionally limited to one team.</summary>
+    /// <param name="context">The server context that owns the outbound queues.</param>
+    /// <param name="packet">The chat message to relay.</param>
+    /// <param name="audienceTeam">The only team that receives the message, or <see langword="null"/> for everyone.</param>
+    public void BroadcastChat(ServerContext context, ChatMessagePacket packet, TeamId? audienceTeam)
+    {
+        world.Query(in readyPlayerQuery, (Entity entity, ref Player player, ref Identity identity) =>
+        {
+            if (player.State != PlayerState.Ready)
+            {
+                return;
+            }
+
+            if (audienceTeam is TeamId team && identity.Team != team)
+            {
+                return;
+            }
+
+            PacketSender.Send(context, player.ConnectId, packet);
+        });
+    }
+
+    /// <summary>Replicates every ready player's position and orientation.</summary>
+    /// <param name="context">The server context that owns the outbound queues.</param>
+    /// <remarks>
+    /// The world update is a state snapshot, so it is sent unreliably: a lost snapshot is
+    /// superseded by the next tick's snapshot, and reliable delivery would cause head-of-line
+    /// blocking behind retransmissions.
+    /// </remarks>
+    public void BroadcastWorldUpdate(ServerContext context)
+    {
+        var transforms = new PlayerTransform[WorldUpdate075Packet.PlayerCount];
+        var hasReadyPlayer = false;
+
+        world.Query(in transformQuery, (Entity entity, ref Player player, ref Transform transform) =>
+        {
+            if (player.State != PlayerState.Ready)
+            {
+                return;
+            }
+
+            hasReadyPlayer = true;
+
+            if (player.PlayerID >= WorldUpdate075Packet.PlayerCount)
+            {
+                if (!_reportedWorldUpdateOverflow)
+                {
+                    _reportedWorldUpdateOverflow = true;
+                    Log.Warning(
+                        "Player {PlayerId} does not fit in the {PlayerCount}-slot protocol 0.75 world update",
+                        player.PlayerID,
+                        WorldUpdate075Packet.PlayerCount);
+                }
+
+                return;
+            }
+
+            transforms[player.PlayerID] = new PlayerTransform(transform.Position, transform.Orientation);
+        });
+
+        if (!hasReadyPlayer)
+        {
+            return;
+        }
+
+        byte[] payload = PacketSender.Serialize(new WorldUpdate075Packet(transforms));
+
+        world.Query(in playerQuery, (Entity entity, ref Player player) =>
+        {
+            if (player.State == PlayerState.Ready)
+            {
+                context.EnqueueOutbound(player.ConnectId, payload, reliable: false);
             }
         });
     }

@@ -3,16 +3,17 @@ using Arch.System;
 using MeowSpades.Game.Components;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
+using MeowSpades.Game.Players;
 
 namespace MeowSpades.Game.Systems;
 
-public sealed class WorldUpdateSystem(World world) : BaseSystem<World, ServerContext>(world)
+public sealed class WorldUpdateSystem(World world, PlayerRoster roster) : BaseSystem<World, ServerContext>(world)
 {
     private readonly QueryDescription playerQuery = new QueryDescription().WithAll<Player>();
 
     public override void Update(in ServerContext context)
     {
-        world.Query(in playerQuery, (Entity entity, ref Player player) =>
+        World.Query(in playerQuery, (Entity entity, ref Player player) =>
         {
             switch (player.State)
             {
@@ -32,5 +33,7 @@ public sealed class WorldUpdateSystem(World world) : BaseSystem<World, ServerCon
                     break;
             }
         });
+
+        roster.BroadcastWorldUpdate(context);
     }
 }
