@@ -31,24 +31,42 @@ public sealed class ServerContext
             return false;
         }
 
-        _slots[slot] = new PlayerSlot { IsOccupied = true, Entity = entity, Peer = peer };
+        _slots[slot] = new PlayerSlot
+        {
+            IsOccupied = true,
+            Entity = entity,
+            Peer = peer,
+            ConnectId = peer.ConnectId,
+        };
         _connectIdToSlot[peer.ConnectId] = slot;
         return true;
     }
 
-    public bool TryRelease(EnetPeer peer, out byte id, out Entity entity)
+    /// <summary>Releases the slot owned by a disconnected peer.</summary>
+    /// <param name="incomingPeerId">The local peer identifier, which survives the disconnect unlike the connection identifier.</param>
+    /// <param name="id">When this method returns, contains the released slot identifier.</param>
+    /// <param name="entity">When this method returns, contains the entity that occupied the slot.</param>
+    /// <returns><see langword="true" /> if a slot was released, otherwise, <see langword="false" />.</returns>
+    public bool TryRelease(ushort incomingPeerId, out byte id, out Entity entity)
     {
-        if (_connectIdToSlot.TryGetValue(peer.ConnectId, out id) &&
-            _slots[id].IsOccupied &&
-            _slots[id].Peer.ConnectId == peer.ConnectId)
+        for (int index = 0; index < _slots.Length; index++)
         {
-            _connectIdToSlot.Remove(peer.ConnectId);
-            entity = _slots[id].Entity;
-            _slots[id] = default;
-            RemoveOutbound(peer.ConnectId);
+            if (!_slots[index].IsOccupied || _slots[index].Peer.IncomingPeerId != incomingPeerId)
+            {
+                continue;
+            }
+
+            id = (byte)index;
+            entity = _slots[index].Entity;
+
+            _connectIdToSlot.Remove(_slots[index].ConnectId);
+            RemoveOutbound(_slots[index].ConnectId);
+            _slots[index] = default;
+
             return true;
         }
 
+        id = default;
         entity = default;
         return false;
     }
