@@ -12,17 +12,20 @@ internal static class PacketSender
     /// <param name="connectId">The recipient's ENet connection identifier.</param>
     /// <param name="packet">The packet to serialize.</param>
     internal static void Send<TPacket>(ServerContext context, uint connectId, TPacket packet)
+        where TPacket : struct, IPacket<TPacket> =>
+        context.EnqueueOutbound(connectId, Serialize(packet));
+
+    /// <summary>Serializes a packet into a payload buffer.</summary>
+    /// <typeparam name="TPacket">The packet type.</typeparam>
+    /// <param name="packet">The packet to serialize.</param>
+    /// <returns>The serialized packet, including its identifier byte.</returns>
+    internal static byte[] Serialize<TPacket>(TPacket packet)
         where TPacket : struct, IPacket<TPacket>
     {
         int maxSize = packet.GetMaxSize();
         var payload = new byte[maxSize];
         int written = packet.Serialize(payload);
 
-        if (written != maxSize)
-        {
-            payload = payload[..written];
-        }
-
-        context.EnqueueOutbound(connectId, payload);
+        return written == maxSize ? payload : payload[..written];
     }
 }
