@@ -201,11 +201,6 @@ internal static class ServerRunner
     private static void RunUpdateLoop(Group<ServerContext> systems, ServerContext context)
     {
         using var shutdown = new CancellationTokenSource();
-
-        // SIGINT and SIGTERM are the only signals .NET handles on Windows too: they map to the
-        // console Ctrl+C and console close/shutdown control events. On Unix they cover Ctrl+C and
-        // service-manager termination. Console.CancelKeyPress stays registered as the interactive
-        // fallback for hosts where no signal handler could be installed.
         using var terminateSignal = RegisterShutdownSignal(PosixSignal.SIGTERM, shutdown);
         using var interruptSignal = RegisterShutdownSignal(PosixSignal.SIGINT, shutdown);
 
@@ -274,8 +269,6 @@ internal static class ServerRunner
         }
         catch (PlatformNotSupportedException)
         {
-            // Headless Windows hosts (for example a process without a console) have no control
-            // events to hook; Console.CancelKeyPress and SIGTERM from the service manager remain.
             Log.Debug("Signal {Signal} is not supported on this platform", signal);
             return null;
         }
