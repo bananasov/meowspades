@@ -10,7 +10,9 @@ public readonly record struct WorldUpdate075Packet(
     ReadOnlyMemory<PlayerTransform> Players
 ) : IPacket<WorldUpdate075Packet>
 {
-    private const int PlayerCount = 32;
+    /// <summary>The number of player slots in a protocol 0.75 world update.</summary>
+    public const int PlayerCount = 32;
+
     private const int PlayerTransformSize = 24;
     private const int SerializedSize = 1 + (PlayerCount * PlayerTransformSize);
 
