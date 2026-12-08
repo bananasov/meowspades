@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 using Arch.Core;
 using Arch.System;
@@ -21,6 +22,11 @@ namespace MeowSpades.Game;
 /// <summary>Hosts the ENet server and runs the game update loop.</summary>
 internal static class ServerRunner
 {
+    /// <summary>The number of simulation ticks per second.</summary>
+    private const int TargetTicksPerSecond = 60;
+
+    /// <summary>The number of ticks the loop may fall behind before it stops trying to catch up.</summary>
+    private const int MaximumTickBacklog = 5;
     /// <summary>Runs the server using the supplied command-line options.</summary>
     /// <param name="options">The parsed server options.</param>
     /// <returns>The process exit code.</returns>
@@ -165,8 +171,8 @@ internal static class ServerRunner
     {
         var systems = new Group<ServerContext>(
             "Systems",
-            new IngressSystem(world, host),
-            new WorldUpdateSystem(world),
+            new IngressSystem(world, host, roster),
+            new WorldUpdateSystem(world, roster),
             new MapTransferSystem(world, map, matchState),
             new PlayerJoinSystem(world, roster, matchState, spawnResolver),
             new EgressSystem(world, host)
@@ -194,30 +200,96 @@ internal static class ServerRunner
 
     private static void RunUpdateLoop(Group<ServerContext> systems, ServerContext context)
     {
-        var stopwatch = Stopwatch.StartNew();
-        long previousTicks = stopwatch.ElapsedTicks;
-        double tickFrequency = 1.0 / Stopwatch.Frequency;
+        using var shutdown = new CancellationTokenSource();
 
-        Log.Information("Starting main loop");
+        // SIGINT and SIGTERM are the only signals .NET handles on Windows too: they map to the
+        // console Ctrl+C and console close/shutdown control events. On Unix they cover Ctrl+C and
+        // service-manager termination. Console.CancelKeyPress stays registered as the interactive
+        // fallback for hosts where no signal handler could be installed.
+        using var terminateSignal = RegisterShutdownSignal(PosixSignal.SIGTERM, shutdown);
+        using var interruptSignal = RegisterShutdownSignal(PosixSignal.SIGINT, shutdown);
 
-        // TODO: Proper Ctrl+C handling
+        ConsoleCancelEventHandler onCancelKeyPress = (_, eventArgs) =>
+        {
+            eventArgs.Cancel = true;
+            TryRequestShutdown(shutdown);
+        };
+        Console.CancelKeyPress += onCancelKeyPress;
+
+        double ticksPerFrame = Stopwatch.Frequency / (double)TargetTicksPerSecond;
+        double nextTick = Stopwatch.GetTimestamp();
+        context.DeltaTime = (float)(1.0 / TargetTicksPerSecond);
+
+        Log.Information("Starting main loop at {TickRate} ticks per second", TargetTicksPerSecond);
+
         try
         {
-            while (!Console.KeyAvailable)
+            while (!shutdown.IsCancellationRequested)
             {
-                long currentTicks = stopwatch.ElapsedTicks;
-                var deltaTime = (float)((currentTicks - previousTicks) * tickFrequency);
-                previousTicks = currentTicks;
-                context.DeltaTime = deltaTime;
-
                 systems.BeforeUpdate(in context);
                 systems.Update(in context);
                 systems.AfterUpdate(in context);
+
+                nextTick += ticksPerFrame;
+                double remaining = nextTick - Stopwatch.GetTimestamp();
+
+                if (remaining > 0)
+                {
+                    int sleepMilliseconds = (int)(remaining * 1000.0 / Stopwatch.Frequency);
+                    if (sleepMilliseconds > 0)
+                    {
+                        Thread.Sleep(sleepMilliseconds);
+                    }
+                }
+                else if (remaining < -ticksPerFrame * MaximumTickBacklog)
+                {
+                    // The server fell far behind; drop the backlog rather than spinning to catch up.
+                    nextTick = Stopwatch.GetTimestamp();
+                }
             }
         }
         finally
         {
+            Console.CancelKeyPress -= onCancelKeyPress;
             Log.Information("Exiting server");
+        }
+    }
+
+    /// <summary>Registers a cross-platform handler that cancels the update loop.</summary>
+    /// <param name="signal">
+    /// The signal to handle. <see cref="PosixSignal.SIGINT"/> and <see cref="PosixSignal.SIGTERM"/> are
+    /// supported on both Unix and Windows; Windows implements them with console control events.
+    /// </param>
+    /// <param name="shutdown">The source completed when the signal is received.</param>
+    /// <returns>The registration that removes the handler, or <see langword="null"/> when the platform cannot install it.</returns>
+    private static IDisposable? RegisterShutdownSignal(PosixSignal signal, CancellationTokenSource shutdown)
+    {
+        try
+        {
+            return PosixSignalRegistration.Create(signal, signalContext =>
+            {
+                signalContext.Cancel = true;
+                TryRequestShutdown(shutdown);
+            });
+        }
+        catch (PlatformNotSupportedException)
+        {
+            // Headless Windows hosts (for example a process without a console) have no control
+            // events to hook; Console.CancelKeyPress and SIGTERM from the service manager remain.
+            Log.Debug("Signal {Signal} is not supported on this platform", signal);
+            return null;
+        }
+    }
+
+    private static void TryRequestShutdown(CancellationTokenSource shutdown)
+    {
+        try
+        {
+            shutdown.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // A handler fired while the update loop was already shutting down.
         }
     }
 }

@@ -1,23 +1,36 @@
+using System.Numerics;
+using System.Text;
 using Arch.Core;
 using MeowSpades.Game.Components;
+using MeowSpades.Game.Players;
 using MeowSpades.Protocol;
 using MeowSpades.Protocol.Client;
 using MeowSpades.Protocol.Enums;
 using MeowSpades.Protocol.Handling;
+using MeowSpades.Vxl.Models;
 using Serilog;
 
 namespace MeowSpades.Game.Network;
 
 /// <summary>Builds the registry used to decode packets received from clients.</summary>
-public static class ClientPacketHandlers
+/// <param name="roster">The roster used to relay chat messages to other players.</param>
+public sealed class ClientPacketHandlers(PlayerRoster roster)
 {
+    private const int MaximumChatMessageLength = 256;
+
+    /// <summary>How far outside the voxel map a client position may stray before it is rejected.</summary>
+    private const float PositionSlack = 1f;
+
+    /// <summary>How far above the sky or below the floor a client position may stray before it is rejected.</summary>
+    private const float VerticalSlack = 16f;
+
     /// <summary>Creates a registry that decodes every known inbound client packet.</summary>
     /// <returns>A configured packet registry.</returns>
-    public static PacketRegistry<InboundPacketContext> CreateRegistry()
+    public PacketRegistry<InboundPacketContext> CreateRegistry()
     {
         var registry = new PacketRegistry<InboundPacketContext>();
-        registry.Register<PositionDataPacket>(IgnorePacket);
-        registry.Register<OrientationDataPacket>(IgnorePacket);
+        registry.Register<PositionDataPacket>(HandlePositionData);
+        registry.Register<OrientationDataPacket>(HandleOrientationData);
         registry.Register<InputDataPacket>(IgnorePacket);
         registry.Register<WeaponInputPacket>(IgnorePacket);
         registry.Register<HitPacket>(IgnorePacket);
@@ -37,13 +50,84 @@ public static class ClientPacketHandlers
         return registry;
     }
 
-    private static void HandleChatMessage(in ChatMessagePacket packet, in InboundPacketContext context)
+    private static void HandlePositionData(in PositionDataPacket packet, in InboundPacketContext context)
     {
+        if (!IsReady(in context))
+        {
+            return;
+        }
+
+        if (!IsPlausiblePosition(packet.Position))
+        {
+            Log.Debug(
+                "Ignoring out-of-bounds position {Position} from player {PlayerId}",
+                packet.Position,
+                context.PlayerId);
+            return;
+        }
+
+        ref Transform transform = ref context.World.Get<Transform>(context.Slot.Entity);
+        transform.Position = packet.Position;
+    }
+
+    private static void HandleOrientationData(in OrientationDataPacket packet, in InboundPacketContext context)
+    {
+        if (!IsReady(in context))
+        {
+            return;
+        }
+
+        Vector3 orientation = packet.Orientation;
+        float lengthSquared = orientation.LengthSquared();
+        if (!float.IsFinite(lengthSquared) || lengthSquared < 1e-6f)
+        {
+            Log.Debug(
+                "Ignoring invalid orientation {Orientation} from player {PlayerId}",
+                orientation,
+                context.PlayerId);
+            return;
+        }
+
+        ref Transform transform = ref context.World.Get<Transform>(context.Slot.Entity);
+        transform.Orientation = Vector3.Normalize(orientation);
+    }
+
+    private void HandleChatMessage(in ChatMessagePacket packet, in InboundPacketContext context)
+    {
+        if (!IsReady(in context))
+        {
+            return;
+        }
+
+        if (packet.Type is not (ChatType.All or ChatType.Team))
+        {
+            Log.Debug(
+                "Ignoring chat message of type {ChatType} from player {PlayerId}",
+                packet.Type,
+                context.PlayerId);
+            return;
+        }
+
+        string message = SanitizeChatMessage(packet.Message);
+        if (message.Length == 0)
+        {
+            return;
+        }
+
+        TeamId? audienceTeam = packet.Type == ChatType.Team
+            ? context.World.Get<Identity>(context.Slot.Entity).Team
+            : null;
+
         Log.Information(
             "Chat from player {PlayerId} ({ChatType}): {Message}",
             context.PlayerId,
             packet.Type,
-            packet.Message);
+            message);
+
+        roster.BroadcastChat(
+            context.Server,
+            new ChatMessagePacket(context.PlayerId, packet.Type, message),
+            audienceTeam);
     }
 
     private static void HandleVersionResponse(in VersionResponsePacket packet, in InboundPacketContext context)
@@ -104,6 +188,17 @@ public static class ClientPacketHandlers
             weapon);
     }
 
+    private static bool IsReady(in InboundPacketContext context) =>
+        context.World.Get<Player>(context.Slot.Entity).State == PlayerState.Ready;
+
+    private static bool IsPlausiblePosition(Vector3 position) =>
+        float.IsFinite(position.X) &&
+        float.IsFinite(position.Y) &&
+        float.IsFinite(position.Z) &&
+        position.X is >= -PositionSlack and <= VoxelMap.SizeX + PositionSlack &&
+        position.Y is >= -PositionSlack and <= VoxelMap.SizeY + PositionSlack &&
+        position.Z is >= -VerticalSlack and <= VoxelMap.SizeZ + VerticalSlack;
+
     private static string SanitizeName(string name, byte playerId)
     {
         int terminator = name.IndexOf('\0');
@@ -122,6 +217,28 @@ public static class ClientPacketHandlers
         return name.Length > MaximumNameLength ? name[..MaximumNameLength] : name;
     }
 
+    private static string SanitizeChatMessage(string message)
+    {
+        int terminator = message.IndexOf('\0');
+        if (terminator >= 0)
+        {
+            message = message[..terminator];
+        }
+
+        if (message.Length > MaximumChatMessageLength)
+        {
+            message = message[..MaximumChatMessageLength];
+        }
+
+        var builder = new StringBuilder(message.Length);
+        foreach (char character in message)
+        {
+            builder.Append(char.IsControl(character) ? ' ' : character);
+        }
+
+        return builder.ToString().Trim();
+    }
+
     private static TeamId NormalizeTeam(TeamId team) =>
         team is TeamId.Blue or TeamId.Green ? team : TeamId.Spectator;
 
@@ -132,7 +249,7 @@ public static class ClientPacketHandlers
     private static void IgnorePacket<TPacket>(in TPacket packet, in InboundPacketContext context)
         where TPacket : struct, IPacket<TPacket>
     {
-        Log.Information(
+        Log.Debug(
             "Ignoring {PacketType} from player {PlayerId}",
             typeof(TPacket).Name,
             context.PlayerId);
