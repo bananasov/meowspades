@@ -4,33 +4,52 @@ using Enet;
 using MeowSpades.Game.Components;
 using MeowSpades.Game.Models;
 using MeowSpades.Game.Network;
+using MeowSpades.Game.Players;
 using MeowSpades.Protocol.Client;
 using MeowSpades.Protocol.Handling;
 using Serilog;
 
 namespace MeowSpades.Game.Systems;
 
-public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSystem<World, ServerContext>(world)
+public sealed class IngressSystem(World world, ManagedEnetHost host, PlayerRoster roster) : BaseSystem<World, ServerContext>(world)
 {
-    private readonly PacketRegistry<InboundPacketContext> _packets = ClientPacketHandlers.CreateRegistry();
+    /// <summary>Bounds the work a single tick spends on a flooding client.</summary>
+    private const int MaximumEventsPerTick = 1024;
+
+    private readonly PacketRegistry<InboundPacketContext> _packets = new ClientPacketHandlers(roster).CreateRegistry();
 
     public override void BeforeUpdate(in ServerContext context)
     {
-        if (host.Service(5, out var @event) > 0)
+        for (int processed = 0; processed < MaximumEventsPerTick; processed++)
         {
-            switch (@event.Type)
+            if (host.Service(0, out var @event) <= 0)
             {
-                case EnetEventType.Connect:
-                    OnClientConnect(@event, context);
-                    break;
+                return;
+            }
 
-                case EnetEventType.Disconnect:
-                    OnClientDisconnect(@event, context);
-                    break;
+            try
+            {
+                switch (@event.Type)
+                {
+                    case EnetEventType.Connect:
+                        OnClientConnect(@event, context);
+                        break;
 
-                case EnetEventType.Receive:
-                    OnClientReceived(@event, context);
-                    break;
+                    case EnetEventType.Disconnect:
+                        OnClientDisconnect(@event, context);
+                        break;
+
+                    case EnetEventType.Receive:
+                        OnClientReceived(@event, context);
+                        break;
+                }
+            }
+            finally
+            {
+                if (@event.Type == EnetEventType.Receive)
+                {
+                    @event.Packet.Dispose();
+                }
             }
         }
     }
@@ -68,8 +87,13 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
             new Score(),
             new Health(100, 100),
             new Transform(default, default));
-        context.TryAllocate(@event.Peer, entity, (byte)id);
 
+        if (!context.TryAllocate(@event.Peer, entity, (byte)id))
+        {
+            World.Destroy(entity);
+            @event.Peer.DisconnectNow((uint)DisconnectReason.ServerFull);
+            return;
+        }
 
         Log.Information("New client created with id {id}", id);
     }
@@ -77,8 +101,21 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
     private void OnClientDisconnect(EnetEvent @event, ServerContext context)
     {
         var peer = @event.Peer;
-        context.TryRelease(peer, out var id, out var entity);
-        world.Destroy(entity);
+
+        // libenet resets the peer before the disconnect event is delivered, which clears its
+        // connection identifier.
+        if (!context.TryRelease(peer.IncomingPeerId, out var id, out var entity))
+        {
+            Log.Warning("Ignoring disconnect event for an untracked peer {PeerId}", peer.IncomingPeerId);
+            return;
+        }
+
+        if (World.Get<Player>(entity).State == PlayerState.Ready)
+        {
+            roster.BroadcastPlayerLeft(context, id);
+        }
+
+        World.Destroy(entity);
 
         Log.Information("Client {address} disconnected with id {id}", peer.Address, id);
     }
@@ -113,7 +150,7 @@ public sealed class IngressSystem(World world, ManagedEnetHost host) : BaseSyste
             return;
         }
 
-        var packetContext = new InboundPacketContext(context, world, playerId, slot);
+        var packetContext = new InboundPacketContext(context, World, playerId, slot);
 
         try
         {
